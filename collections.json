@@ -1,15 +1,3 @@
 {
-  "collections": [
-    {
-      "id": "philips-test", "from": "2027-01-01", "until": "2027-01-04", "place": "top",
-      "title": { "uk": "Пробна підборка", "ru": "Пробная подборка", "en": "Test collection" },
-      "items": [
-        { "movie": 872585, "name": "Oppenheimer" }, { "series": 1396, "name": "Breaking Bad" },
-        { "movie": 603, "name": "The Matrix" }, { "movie": 27205, "name": "Inception" },
-        { "movie": 157336, "name": "Интерстеллар" }, { "series": 1399, "name": "Гра престолів" },
-        { "movie": 155, "name": "The Dark Knight" }, { "movie": 680, "name": "Pulp Fiction" },
-        { "movie": 550, "name": "Fight Club" }, { "movie": 13, "name": "Forrest Gump" }
-      ]
-    }
-  ]
+  "collections": []
 }
