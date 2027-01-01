@@ -1,0 +1,76 @@
+name: update
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept:
+        description: "Принять части, которые остановила проверка: franchises, titles, lists (через запятую)"
+        default: ""
+      restore:
+        description: "Вернуть прошлое содержимое: base или номер коммита"
+        default: ""
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Полная история — ради restore: прошлый файл берётся из коммита.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Память прошлых запусков
+        run: |
+          mkdir -p work/state
+          if git fetch --depth 1 origin state; then git archive FETCH_HEAD | tar -x -C work/state; fi
+
+      - name: Проверка самого робота
+        run: python3 -m unittest discover -s tests -t .
+
+      - name: Сборка
+        id: build
+        env:
+          CATALOG_KEY: ${{ secrets.CATALOG_KEY }}
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          ACCEPT: ${{ inputs.accept }}
+          RESTORE: ${{ inputs.restore }}
+        run: python3 -m robot.update --accept "$ACCEPT" --restore "$RESTORE"
+
+      - name: Публикация
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          git add catalog.bin
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Свежие данные каталога' -m "$(cat report.md)"
+          # Пока робот работал, в main могли поправить подборки.
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: Память для следующего запуска
+        if: always()
+        run: |
+          [ -f work/state/state.json.gz ] || exit 0
+          # Одним коммитом без истории: прошлая память не нужна, а весит она как сам файл каталога.
+          blob=$(git hash-object -w work/state/state.json.gz)
+          tree=$(printf '100644 blob %s\tstate.json.gz\n' "$blob" | git mktree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$tree" -m 'Память робота')
+          git push --force origin "$commit:refs/heads/state"
+
+      - name: Сообщение
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ job.status }}
+        run: bash robot/tell.sh

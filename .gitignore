@@ -1,0 +1,6 @@
+*.pem
+!catalog-public.pem
+__pycache__/
+/work/
+/report.md
+.DS_Store
