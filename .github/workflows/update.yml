@@ -1,6 +1,11 @@
 name: update
 
 on:
+  schedule:
+    - cron: "17 1 * * *"
+  push:
+    branches: [main]
+    paths: [collections.json, franchise-rules.json]
   workflow_dispatch:
     inputs:
       accept:
@@ -48,18 +53,11 @@ jobs:
 
       - name: Публикация
         if: steps.build.outputs.changed == 'true'
-        run: |
-          git add catalog.bin
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m 'Свежие данные каталога' -m "$(cat report.md)"
-          # Пока робот работал, в main могли поправить подборки.
-          git pull --rebase origin main
-          git push origin HEAD:main
+        run: bash robot/publish.sh
 
+      # Только после удачной публикации: память о неопубликованном отложила бы списки ещё на неделю.
       - name: Память для следующего запуска
-        if: always()
         run: |
-          [ -f work/state/state.json.gz ] || exit 0
           # Одним коммитом без истории: прошлая память не нужна, а весит она как сам файл каталога.
           blob=$(git hash-object -w work/state/state.json.gz)
           tree=$(printf '100644 blob %s\tstate.json.gz\n' "$blob" | git mktree)

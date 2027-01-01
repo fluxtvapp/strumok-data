@@ -49,6 +49,11 @@ class TitlesTest(unittest.TestCase):
         self.assertEqual(part["movies"][:2], [10, 500])
         self.assertEqual(misses, {})
 
+    def test_no_answer_is_not_a_miss(self):
+        self.answers = {10: None, 11: found("movie", 500)}
+        part, misses = self.build({10: 150, 11: 900})
+        self.assertEqual((part["movies"][:2], misses), ([11, 500], {}))
+
     def test_taken_tmdb_number_is_a_miss(self):
         """Двум номерам IMDb один номер TMDB не отдать: поиск в приложении так не работает."""
         self.answers = {10: found("movie", 100), 11: found("movie", 500), 12: found("movie", 500), 13: found("tv", 200)}

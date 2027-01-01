@@ -21,9 +21,11 @@ def franchises(old, new):
     before, after = (set().union(*map(_members, groups)) for groups in (old, new))
     if len(after) < len(before) * KEPT_SHARE:
         return f"тайтлов стало {len(after)} вместо {len(before)}"
-    gone = {_members(g) for g in old} - {_members(g) for g in new}
-    if len(gone) > len(old) * CHANGED_SHARE:
-        return f"изменилось групп: {len(gone)} из {len(old)}"
+    was, now = ({_members(g) for g in groups} for groups in (old, new))
+    if len(was - now) > len(old) * CHANGED_SHARE:
+        return f"изменилось групп: {len(was - now)} из {len(old)}"
+    if len(now - was) > len(old) * CHANGED_SHARE:
+        return f"новых и изменившихся групп сразу {len(now - was)}, а было всего {len(old)}"
     return None
 
 

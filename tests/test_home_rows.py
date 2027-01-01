@@ -58,6 +58,7 @@ class HomeRowsTest(unittest.TestCase):
         self.assertIn("bottom", self.refused(collection(place="bottom")))
         self.assertIn("дважды", self.refused(collection(), collection()))
         self.assertIn("id", self.refused(collection(id="Оскар 2027")))
+        self.assertIn("id", self.refused(collection(id=2027)))
 
     def test_titles(self):
         self.assertIn("en", self.refused(collection(title={"uk": "А", "ru": "А"})))

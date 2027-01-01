@@ -9,8 +9,8 @@ DAY = 20_000
 class FakeService:
     """Отвечает по пути адреса, без языка и прочих параметров."""
 
-    def __init__(self, answers):
-        self.answers, self.asked = answers, []
+    def __init__(self, answers, failure=None):
+        self.answers, self.asked, self.failure = answers, [], failure
 
     def get(self, url):
         self.asked.append(url)
@@ -52,11 +52,29 @@ class TmdbTest(unittest.TestCase):
         self.assertEqual((min(ages), max(ages)), (8, 14))
 
     def test_what_was_answered_survives_the_failure(self):
-        service = FakeService({"movie/603": MOVIE, "movie/604": net.Silent("TMDB: 500")})
+        service = FakeService({"movie/603": MOVIE, "movie/604": net.Silent("TMDB: 500")}, failure="TMDB: 500")
         cache = {}
         with self.assertRaises(net.Silent):
             tmdb.Tmdb(service, cache, DAY, threads=1).details({(False, 603), (False, 604)})
         self.assertIn("m603", cache)
+
+    def test_one_title_without_an_answer(self):
+        """О нём — прошлые сведения, а не было их — «не знаем», и завтра спросим снова; остальные не страдают."""
+        broken = net.Silent("TMDB: 500")
+        service = FakeService({"movie/603": broken, "movie/604": broken, "movie/605": MOVIE})
+        cache = {"m603": [DAY - 20, {"votes": 7}]}
+        got = tmdb.Tmdb(service, cache, DAY).details({(False, 603), (False, 604), (False, 605)})
+        self.assertEqual((got[(False, 603)], got[(False, 604)], got[(False, 605)]["votes"]), ({"votes": 7}, None, 25000))
+        self.assertNotIn("m604", cache)
+
+    def test_one_find_without_an_answer(self):
+        service = FakeService({"find/tt0000001": net.Silent("TMDB: 500"), "find/tt0000002": {"movie_results": []}})
+        self.assertEqual(tmdb.Tmdb(service, {}, DAY).find_all([1, 2]), [None, {"movie_results": []}])
+
+    def test_collections_need_every_answer(self):
+        """Иначе человек прочёл бы, что номера нет в TMDB."""
+        with self.assertRaises(net.Silent):
+            tmdb.Tmdb(FakeService({"movie/603": net.Silent("TMDB: 500")}), {}, DAY).named({(False, 603)})
 
     def test_forgets_the_unused(self):
         cache = {"m1": [DAY - 60, None], "m2": [DAY - 3, None]}

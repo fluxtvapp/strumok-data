@@ -56,7 +56,8 @@ def _row(answer):
 
 
 def build(base, previous, votes, episodes_among, misses, find_all, day):
-    """Новая часть titles. misses — {tconst: день}, правится на месте; find_all — ответы TMDB /find на список номеров IMDb."""
+    """Новая часть titles. misses — {tconst: день}, правится на месте; find_all — ответы TMDB /find на список номеров IMDb,
+    None — не ответил: спросим завтра."""
     rows = {key: row for key, row in unpack(previous).items() if key[1] not in base}
     known = {tconst for _, tconst in rows}
     for tconst in [t for t, asked in misses.items() if day - asked >= MISS_DAYS]:
@@ -68,6 +69,8 @@ def build(base, previous, votes, episodes_among, misses, find_all, day):
     for (kind, _), (number, _, _) in rows.items():
         taken[kind].add(number)
     for tconst, answer in zip(queue, find_all(queue)):
+        if answer is None:
+            continue
         row = _row(answer)
         if row is None or row[1][0] in taken[row[0]]:
             misses[tconst] = day

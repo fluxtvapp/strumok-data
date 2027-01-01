@@ -2,7 +2,8 @@
 
     python3 -m robot.update [--accept franchises,lists] [--restore base|<коммит>]
 
-accept — принять названные части, хотя проверка их остановила; restore — вернуть прошлое содержимое с новым номером.
+accept — принять названные части, хотя проверка их остановила; restore — вернуть прошлое содержимое с новым номером и закрепить
+его: источник ещё отдаёт то, от чего ушли. Закреплённые части названы в held.json и стоят на месте, пока их не отпустит accept.
 Нужны переменные TMDB_TOKEN и CATALOG_KEY (закрытый ключ подписи, текст PEM).
 """
 import argparse
@@ -27,6 +28,7 @@ class Report:
     def __init__(self):
         self.changed = False
         self.taken = set()  # части, собранные заново и принятые
+        self.held = set()  # закреплены после restore
         self.facts, self.problems = [], []
 
     def fact(self, text):
@@ -63,7 +65,18 @@ def read(path, public_key):
         return catalog_file.open_file(f.read(), public_key)
 
 
-def run(path, makers, private_key, public_key, now, accept=(), restore=None, guards=GUARDS):
+def read_held(path):
+    if not os.path.exists(path):
+        return set()
+    with open(path) as f:
+        return set(json.load(f)["held"])
+
+
+def write_held(path, held):
+    _replace(path, (json.dumps({"held": sorted(held)}) + "\n").encode())
+
+
+def run(path, makers, private_key, public_key, now, accept=(), restore=None, guards=GUARDS, held=()):
     """makers — {часть: function(прежняя, отчёт)}: новая часть или None — «не в этот раз». Сбой одной остальным не мешает."""
     report = Report()
     try:
@@ -75,8 +88,16 @@ def run(path, makers, private_key, public_key, now, accept=(), restore=None, gua
     parts = dict(previous)
     if restore is not None:
         parts.update({name: restore.get(name) for name in GUARDS})
-        makers = {"collections": makers["collections"]}
+        report.held = set(GUARDS)
+    else:
+        report.held = set(held) - set(accept)
+    if report.held:
+        names = sorted(report.held)
+        report.problem(f"{', '.join(f'`{name}`' for name in names)} — закреплены после `restore` и сами не обновляются. Источник"
+                       f" исправился — запустите задачу кнопкой с `accept`: `{','.join(names)}`")
     for name, make in makers.items():
+        if name in report.held:
+            continue
         before = previous.get(name)
         try:
             made = make(before, report)
@@ -155,11 +176,12 @@ def main():
     accept = {name for name in re.split(r"[,\s]+", options.accept) if name}
     if accept - set(GUARDS):
         raise SystemExit(f"accept: есть только {', '.join(GUARDS)}")
-    path, public_key, now = "catalog.bin", "catalog-public.pem", int(time.time())
+    path, held_path, public_key, now = "catalog.bin", "held.json", "catalog-public.pem", int(time.time())
     day = now // 86400
     today = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date().isoformat()
     memory = state.load(options.state)
-    answers = tmdb.Tmdb(net.Service("TMDB", {"Authorization": "Bearer " + os.environ["TMDB_TOKEN"].strip()}), memory.tmdb, day)
+    answers = tmdb.Tmdb(net.Service("TMDB", {"Authorization": "Bearer " + os.environ["TMDB_TOKEN"].strip()}, patience=5),
+                        memory.tmdb, day)
     imdb = sources.Imdb(net.Service("IMDb", timeout=120))
     base = titles.Base.read("base/titles.tsv.gz")
 
@@ -180,16 +202,22 @@ def main():
     makers = {"collections": collections, "titles": additions, "franchises": partial(_franchises, answers, today),
               "lists": weekly(memory.lists_day, day, best)}
     guards = {**GUARDS, "titles": partial(checks.titles, base=base)}
+    held = read_held(held_path)
     with tempfile.NamedTemporaryFile("w") as key:  # права 600
         key.write(os.environ["CATALOG_KEY"].strip() + "\n")
         key.flush()
         try:
             restore = _restored(options.restore, public_key) if options.restore else None
-            report = run(path, makers, key.name, public_key, now, accept, restore, guards)
+            report = run(path, makers, key.name, public_key, now, accept, restore, guards, held)
             failed = False
         except catalog_file.BadFile as e:
             report, failed = Report(), True
             report.problem(f"файл не собран: {e}. Вернуть рабочий — запустите задачу кнопкой с `restore`: `base` или номер коммита")
+    if answers.skipped:
+        report.fact(f"TMDB не ответил о тайтлах: {answers.skipped}")
+    moved = not failed and report.held != held
+    if moved:
+        write_held(held_path, report.held)
     if "lists" in report.taken:
         memory.lists_day = day
     answers.forget_old()
@@ -197,7 +225,7 @@ def main():
     with open("report.md", "w") as f:
         f.write(report.text())
     print(report.text())
-    _output(changed=report.changed)
+    _output(changed=report.changed or moved)
     return 1 if failed else 0
 
 

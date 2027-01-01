@@ -54,8 +54,9 @@ def _read(data):
         raise ValueError('нужно {"collections": [ … ]}')
     seen = set()
     for entry in data["collections"]:
-        if not isinstance(entry, dict) or not re.fullmatch(r"[a-z0-9-]{1,40}", str(entry.get("id"))):
-            raise ValueError("id: нужны латинские буквы, цифры и дефис")
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) \
+                or not re.fullmatch(r"[a-z0-9-]{1,40}", entry["id"]):
+            raise ValueError("id: нужны латинские буквы, цифры и дефис, в кавычках")
         name = entry["id"]
         if name in seen:
             raise ValueError(f"{name}: id встречается дважды")

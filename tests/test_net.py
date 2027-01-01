@@ -59,6 +59,22 @@ class NetTest(unittest.TestCase):
             self.assertIn("Проба", str(e.exception))
         self.assertEqual(len(self.server.asked), 2)
 
+    def test_one_bad_address_is_not_the_whole_service(self):
+        """TMDB бывает не в силах ответить об одном тайтле — остальные тысячи от этого не зависят."""
+        self.server.answers.update({"/a": [b"yes"], **{f"/bad{n}": [500] for n in range(5)}})
+        service = self.service(tries=2, patience=3)
+        for n in range(2):
+            with self.assertRaises(net.Silent):
+                service.get(self.base + f"/bad{n}")
+        self.assertEqual(service.get(self.base + "/a"), b"yes")
+        self.assertIsNone(service.failure)
+        for n in range(2, 5):
+            with self.assertRaises(net.Silent):
+                service.get(self.base + f"/bad{n}")
+        self.assertIn("500", service.failure)
+        with self.assertRaises(net.Silent):
+            service.get(self.base + "/a")
+
     def test_refusal_is_not_retried(self):
         self.server.answers["/a"] = [401]
         with self.assertRaises(net.Silent) as e:

@@ -30,8 +30,10 @@ class FranchiseStopTest(unittest.TestCase):
         old = groups(10)
         self.assertEqual(checks.franchises(old, [[g[0], 11, g[2], 12] for g in old]), None)
 
-    def test_new_groups_are_not_a_change_of_old(self):
-        self.assertEqual(checks.franchises(groups(10), groups(40)), None)
+    def test_too_many_new_groups(self):
+        """Отсев не сработал или в Wikidata прошла массовая правка: прежние группы на месте, а чужих — тысячи."""
+        self.assertEqual(checks.franchises(groups(100), groups(110)), None)
+        self.assertIn("новых", checks.franchises(groups(100), groups(111)))
 
     def test_first_run(self):
         self.assertEqual(checks.franchises(None, groups(1)), None)
